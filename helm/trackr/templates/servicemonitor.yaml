@@ -1,0 +1,18 @@
+{{- if .Values.serviceMonitor.enabled }}
+{{- $backend := dict "root" . "component" "backend" }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "trackr.componentName" $backend }}
+  labels:
+    {{- include "trackr.commonLabels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "trackr.selectorLabels" $backend | nindent 6 }}
+  endpoints:
+    - port: http
+      path: {{ .Values.serviceMonitor.path }}
+      interval: {{ .Values.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
+{{- end }}
