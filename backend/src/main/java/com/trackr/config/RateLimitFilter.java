@@ -28,11 +28,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
 
-        // Skip health endpoints
-                // Skip health endpoints (including Kubernetes liveness/readiness probes)
+        // Skip health endpoints (Kubernetes liveness/readiness probes) and the
+        // Prometheus scrape endpoint (in-cluster only, not routed by the Ingress)
         if (path.equals("/api/health") || path.equals("/actuator/health")
                 || path.equals("/actuator/health/liveness")
-                || path.equals("/actuator/health/readiness")) {
+                || path.equals("/actuator/health/readiness")
+                || path.equals("/actuator/prometheus")) {
             filterChain.doFilter(request, response);
             return;
         }
