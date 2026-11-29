@@ -21,7 +21,8 @@
 | M | DevSecOps | ✅ Terminé (options reportées : actionlint, `open-in-view`) |
 | N | Terraform (infrastructure AWS en code, rien de créé) | ✅ Validé en local · CI à confirmer |
 | O | Ansible | 🔄 Code et CI finalisés · exécution réelle à valider (Vault) |
-| P | Monitoring et observabilité | ⏳ À faire |
+| P | Monitoring et observabilité | 🔄 Collecte validée · clôture Git et CI à confirmer |
+| Q | Dashboards Grafana et alertes | 🔄 Validation finale à confirmer |
 | T – Z | AWS (dernière étape) | ⏳ À faire |
 
 ## Phase A — Fork et configuration du dépôt ✅
@@ -343,6 +344,51 @@ rm -f ~/.trackr-vault-pass
 - Les valeurs du Vault doivent être **identiques** aux identifiants de la base PostgreSQL existante (PVC conservé) : une valeur différente casserait la connexion du backend. Toute rotation se fait d'abord dans PostgreSQL (`ALTER USER`), puis dans le Vault.
 - Si des secrets réels ont été exposés auparavant (journaux, historique du terminal), ils doivent être renouvelés selon cette procédure.
 
+## Phase P — Monitoring et observabilité 🔄
+
+Stack `kube-prometheus-stack` 94.2.2 · release `monitoring` · namespace `monitoring`.
+
+| Vérification | Résultat (2026-11-29) |
+|---|---|
+| Installation Helm | ✅ Release déployée (révision 4 observée) |
+| Prometheus, Grafana, Alertmanager | ✅ Stack opérationnelle lors de la vérification |
+| CPU et RAM Kubernetes | ✅ Cinq pods Trackr visualisés avec PromQL adapté |
+| Actuator et Micrometer | ✅ Dépendances et exposition configurées |
+| ServiceMonitor | ✅ `trackr-backend` créé dans `trackr-helm`, port `http` |
+| Targets backend | ✅ 2/2 UP (`/actuator/prometheus`) |
+| Métriques applicatives | ✅ HTTP (histogrammes inclus), JVM et HikariCP disponibles |
+| Ingress | ✅ `/api/health` : 200 UP ; `/actuator/prometheus` : HTML frontend, aucune métrique sur cette route |
+| NetworkPolicy dédiée | 🔄 Modification prévue ; configuration finale à confirmer, efficacité non testable avec le CNI actuel |
+| Script de déploiement | 🔄 Création lancée ; contenu complet et syntaxe à confirmer |
+| CI et merge P | ⏳ Preuves non fournies |
+
+Limites : certaines Recording Rules cAdvisor restent vides en raison des labels manquants sur les séries observées. Les métriques agrégées par pod sont disponibles. Les identifiants Grafana restent dans un Secret Kubernetes externe. Voir ADR-029.
+
+## Phase Q — Dashboards Grafana et alertes 🔄
+
+Branche de travail `feat/grafana-dashboards` créée depuis `develop`. Dashboard cible : **Trackr - Monitoring & Observability** (UID `trackr-overview`), 24 panneaux en cinq sections.
+
+| Étape | État |
+|---|---|
+| Q1 — Branche et répertoires | ✅ Créés |
+| Q2 — Inventaire des métriques | ✅ HTTP, histogrammes P95/P99, JVM, HikariCP et datasource identifiés |
+| Q3–Q5 — Dashboard | 🔄 Générateur fourni ; rendu réel à confirmer |
+| Q6 — Provisioning | 🔄 ConfigMap labellisée `grafana_dashboard=1` et script prévus ; chargement à confirmer |
+| Q7 — Alertes | 🔄 Huit règles proposées ; chargement et santé à confirmer |
+| Q8 — Tests | ⏳ Déclenchement de `TrackrTestAlert`, réception Alertmanager et suppression à confirmer |
+| Q9 — CI et documentation | 🔄 ADR-030 documentée ; validation CI à confirmer |
+| Q10 — Git | ⏳ Commit, push, CI verte et merge dans `yasminehaba/Trackr` à confirmer |
+
+### Configuration cible
+
+- `monitoring/dashboards/trackr-overview.json` : disponibilité, infrastructure, HTTP, JVM et pool HikariCP.
+- `monitoring/alerts/trackr-alerts.yaml` : backend indisponible, répliques insuffisantes, CPU, RAM, redémarrages, erreurs HTTP 5xx, latence P95 et saturation du pool.
+- `scripts/deploy-dashboards.sh` : provisioning du dashboard et application des règles.
+- CI : validation syntaxique JSON/YAML/Bash et présence des huit règles ; ne remplace pas les tests PromQL ni les tests de réception.
+- Seuils initiaux à ajuster ; HikariCP ne couvre pas toutes les performances internes de PostgreSQL ; notifications externes non configurées.
+
+Voir ADR-030.
+
 ## Problèmes connus
 
 | # | Problème | Gravité | État |
@@ -351,7 +397,7 @@ rm -f ~/.trackr-vault-pass
 | 2 | Aucune migration de base (`ddl-auto: update` en prod) | 🔴 | ✅ Corrigé (Flyway, K1) |
 | 3 | URL de l'API figée au build : image non portable entre environnements | 🔴 | ✅ Corrigé (`/api` relatif, E) |
 | 4 | Rate limiting en mémoire par pod ; `X-Forwarded-For` accepté sans contrôle | 🟠 | En-tête neutralisé par nginx (E) ; stockage partagé (Redis) encore à faire |
-| 5 | Pas de sondes liveness/readiness ni de métriques Prometheus | 🟠 | Sondes ✅ (I) ; métriques en phase P |
+| 5 | Pas de sondes liveness/readiness ni de métriques Prometheus | 🟠 | ✅ Sondes (I) et collecte Prometheus (P : deux targets UP) |
 | 6 | 12 vulnérabilités npm (1 critique, 7 élevées) | 🟠 | ✅ 0 HIGH/CRITICAL (M1) ; 16 modérées acceptées (outillage de build, ADR-022) |
 | 7 | PostgreSQL 15 en Compose, 16 en CI | 🟡 | ✅ Corrigé (E) |
 | 8 | CI limitée à `main`, sans `permissions`, sans rapports, sans build | 🟡 | ✅ Corrigé (D) |
@@ -369,6 +415,12 @@ Problème local résolu : le port 8080 était occupé par le listener Oracle (`T
 
 ## Prochaine action recommandée
 
+1. Clôturer P : confirmer le script, la configuration réseau versionnée, la CI et le merge.
+2. Clôturer Q : vérifier le dashboard dans Grafana, les huit règles dans Prometheus, le test Alertmanager et sa suppression, puis la CI et le merge dans le fork personnel.
+3. Ne pas oublier la validation locale de la phase O, toujours ouverte.
+
+### Validation Ansible restante
+
 Terminer la validation locale de la phase O avec le mot de passe Vault : cohérence Vault ↔ Secrets (sans afficher les valeurs), `--check --diff`, déploiement, vérification des ressources et de `/api/health`, puis seconde exécution (`changed=0`). La phase O ne sera marquée ✅ qu'après ces preuves.
 
-Ensuite : phase P — Monitoring et observabilité (Prometheus et Grafana).
+Aucune ressource AWS ne doit être créée avant validation locale et accord explicite sur les coûts (ADR-007).

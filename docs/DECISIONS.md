@@ -122,7 +122,7 @@ Une décision n'est jamais effacée : si elle change, elle est marquée « rempl
 ## ADR-015 — Sondes Kubernetes du backend
 
 - **Date :** 2026-11-20 · **Statut :** acceptée
-- **Décision :** groupes Actuator `liveness` et `readiness` activés ; seuls `/actuator/health`, `/actuator/health/liveness` et `/actuator/health/readiness` sont publics et exclus du rate limiting. `readiness` inclut la base de données, `liveness` non. Une `startupProbe` couvre le démarrage lent de la JVM.
+- **Décision :** groupes Actuator `liveness` et `readiness` activés ; à cette phase, seuls `/actuator/health`, `/actuator/health/liveness` et `/actuator/health/readiness` sont autorisés sans authentification et exclus du rate limiting (complété en phase P par ADR-029). `readiness` inclut la base de données, `liveness` non. Une `startupProbe` couvre le démarrage lent de la JVM.
 - **Raison :** si PostgreSQL tombe, les pods backend sont retirés du trafic au lieu d'être redémarrés en boucle (un redémarrage ne réparerait pas la base). Vérifié en K3.
 
 ## ADR-016 — PostgreSQL en StatefulSet sur Minikube
@@ -247,3 +247,53 @@ Une décision n'est jamais effacée : si elle change, elle est marquée « rempl
 - **Validation (2026-11-29) :** syntax-check réussi, ansible-lint sans violation (profil production), actionlint sans remarque, Helm Diff sans différence avec la révision 8. Cohérence Vault ↔ Secrets, déploiement réel et idempotence à confirmer avec le mot de passe Vault.
 - **Limites :** simulation `--check` sur cluster déjà démarré uniquement ; sur un environnement neuf, Minikube utilise ses ressources par défaut.
 - **Conséquences :** réduction des opérations manuelles, amélioration de la reproductibilité et séparation des responsabilités entre Terraform, Ansible, Helm et Kubernetes.
+
+## ADR-029 — Monitoring Kubernetes avec Prometheus et Grafana
+
+- **Date :** 2026-11-29 · **Statut :** acceptée
+- **Contexte :** centraliser les métriques Kubernetes et applicatives de Trackr sur Minikube.
+- **Décisions :**
+  - Chart `prometheus-community/kube-prometheus-stack` épinglé à `94.2.2`, release et namespace `monitoring`, configuration `monitoring/values-local.yaml` ; rétention Prometheus prévue de 2 jours et 2 GB.
+  - Prometheus, Grafana, Alertmanager, Node Exporter et Kube State Metrics ; identifiants Grafana référencés par le Secret externe `grafana-admin`.
+  - Actuator et Micrometer Prometheus dans le backend ; exposition de `health,prometheus`. ServiceMonitor `trackr-backend` dans `trackr-helm`, port nommé `http`, chemin `/actuator/prometheus`.
+  - Autorisation réseau dédiée Prometheus → backend prévue dans le chart Helm ; contrôle effectif reporté à un CNI compatible (ADR-020).
+  - Déploiement reproductible par `scripts/deploy-monitoring.sh` (namespace et Secret préexistants) ; validation du rendu Helm prévue dans la CI.
+- **Validation observée :** release monitoring déployée ; CPU et RAM des cinq pods visualisés ; deux targets backend `UP` ; histogrammes HTTP et métriques JVM/HikariCP présents ; `/api/health` retourne `UP` via l'Ingress et `/actuator/prometheus` renvoie le HTML frontend, pas les métriques, sur la route testée.
+- **Limites :** labels `container` et `image` absents des séries cAdvisor CPU observées ; certaines Recording Rules standards restent vides. Les requêtes par pod fonctionnent. La cause du crash initial de Grafana n'est pas démontrée. La configuration finale des NetworkPolicies, le script complet, la CI et le merge P restent à confirmer par leurs résultats.
+- **Conséquences :** socle d'observabilité opérationnel localement, sans création de ressources AWS ; dashboards et alertes personnalisés en phase Q (ADR-030).
+
+## ADR-030 — Dashboards Grafana et alertes personnalisées
+
+**Date :** 2026-11-29
+
+**Statut :** Acceptée
+
+### Contexte
+
+Trackr nécessite une supervision centralisée de son infrastructure Kubernetes et de ses performances applicatives.
+
+### Décisions
+
+- Création d'un dashboard Grafana personnalisé comportant 24 panneaux répartis en cinq sections.
+- Supervision des ressources Kubernetes, des performances HTTP, de la JVM et du pool de connexions HikariCP.
+- Calcul des latences P95 et P99 à partir des histogrammes Prometheus.
+- Versionnement du dashboard au format JSON.
+- Provisioning automatique via ConfigMap et Grafana Sidecar.
+- Définition de huit alertes personnalisées avec PrometheusRule.
+- Centralisation des alertes dans Alertmanager.
+- Automatisation du déploiement et des validations syntaxiques dans GitHub Actions.
+
+### Limites
+
+- Adaptation des requêtes cAdvisor aux métriques disponibles dans Minikube.
+- Seuils d'alerte initiaux à ajuster selon les performances réelles.
+- Notifications externes par email et Slack non configurées.
+- Validation effective des NetworkPolicies nécessitant un CNI compatible.
+
+### Conséquences
+
+Amélioration de l'observabilité, détection proactive des incidents et reproductibilité de la configuration monitoring.
+
+### Validation
+
+Les métriques nécessaires sont disponibles, dont les histogrammes HTTP. Le rendu des 24 panneaux, le chargement des huit règles, le test Prometheus → Alertmanager, la CI et le merge Q restent à confirmer. Les décisions ci-dessus décrivent la configuration cible, non une preuve de déploiement complet.
