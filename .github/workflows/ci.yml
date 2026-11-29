@@ -219,6 +219,32 @@ jobs:
             --namespace monitoring \
             -f monitoring/values-local.yaml \
             > /tmp/monitoring-rendered.yaml
+      - name: Validate Grafana dashboard
+        run: |
+          python3 -m json.tool \
+            monitoring/dashboards/trackr-overview.json \
+            > /dev/null
+
+      - name: Validate monitoring scripts
+        run: |
+          bash -n scripts/deploy-monitoring.sh
+          bash -n scripts/deploy-dashboards.sh
+
+      - name: Validate Prometheus alert rules
+        run: |
+          python3 -m pip install PyYAML
+          python3 -c '
+          import yaml
+          with open("monitoring/alerts/trackr-alerts.yaml") as f:
+              data = yaml.safe_load(f)
+          assert data["kind"] == "PrometheusRule"
+          rules = [
+              r for g in data["spec"]["groups"]
+              for r in g["rules"]
+          ]
+          assert len(rules) == 8
+          print("8 alert rules validated")
+          '
   # ── Terraform : infrastructure AWS validée hors ligne (aucun accès AWS) ────
   terraform:
     name: Terraform — fmt, validate, lint & scan
