@@ -4,7 +4,9 @@
 # Déclencheurs : push sur main/develop, Pull Request vers main/develop,
 #                lancement manuel (onglet Actions → Run workflow).
 # Jobs :        backend (tests + build) · frontend (tests + build)
-#               security (scan Trivy) · ci-status (résultat global)
+#               security (scan Trivy) · helm (lint + rendu)
+#               terraform (fmt, validate, tflint, Trivy) · ansible (syntaxe + lint)
+#               ci-status (résultat global : échoue si un job obligatoire échoue)
 # ─────────────────────────────────────────────────────────────────────────────
 name: CI
 
@@ -129,7 +131,7 @@ jobs:
           path: frontend/test-results/
           retention-days: 14
 
-   # ── Sécurité : dépendances vulnérables + secrets commités ──────────────────
+  # ── Sécurité : dépendances vulnérables + secrets commités ──────────────────
   # BLOQUANT (phase M) : toute vulnérabilité HIGH/CRITICAL corrigeable, ou tout
   # secret détecté, fait échouer la CI. Exceptions justifiées : .trivyignore
   security:
@@ -245,29 +247,35 @@ jobs:
           trivyignores: terraform/.trivyignore
           exit-code: '1'
 
+  # ── Ansible : playbook valide, sans cluster ni secret réel ────────────────
   ansible:
     name: Ansible
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ansible
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Ansible tools
+
+      # Environnement Python isolé ; versions épinglées dans ansible/requirements.txt
+      - name: Install Ansible tools in a virtualenv
         run: |
-          python3 -m pip install \
-            ansible-core==2.21.6 \
-            ansible-lint==26.11.1
+          python3 -m venv "$RUNNER_TEMP/ansible-venv"
+          "$RUNNER_TEMP/ansible-venv/bin/pip" install --disable-pip-version-check -r requirements.txt
+          echo "$RUNNER_TEMP/ansible-venv/bin" >> "$GITHUB_PATH"
 
       - name: Install Ansible collections
-        working-directory: ansible
         run: ansible-galaxy collection install -r requirements.yml
 
+      # Le Vault chiffré est remplacé, sur le runner éphémère uniquement, par des
+      # valeurs fictives : aucun mot de passe Vault n'est stocké dans GitHub.
       - name: Prepare CI environment without real secrets
-        working-directory: ansible
         run: |
-          rm -f group_vars/all/vault.yml
           cat > group_vars/all/vault.yml <<'EOF'
           ---
           vault_trackr_postgres_user: ci_user
@@ -276,12 +284,11 @@ jobs:
           EOF
 
       - name: Validate Ansible syntax
-        working-directory: ansible
         run: ansible-playbook site.yml --syntax-check
 
       - name: Run Ansible lint
-        working-directory: ansible
-        run: ansible-lint
+        run: ansible-lint --profile production
+
   ci-status:
     name: CI status
     if: always()

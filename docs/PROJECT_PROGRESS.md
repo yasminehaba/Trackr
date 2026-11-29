@@ -20,7 +20,7 @@
 | L | Helm | ✅ Terminé |
 | M | DevSecOps | ✅ Terminé (options reportées : actionlint, `open-in-view`) |
 | N | Terraform (infrastructure AWS en code, rien de créé) | ✅ Validé en local · CI à confirmer |
-| O | Ansible | 🔄 Validation finale et CI |
+| O | Ansible | 🔄 Code et CI finalisés · exécution réelle à valider (Vault) |
 | P | Monitoring et observabilité | ⏳ À faire |
 | T – Z | AWS (dernière étape) | ⏳ À faire |
 
@@ -276,38 +276,72 @@ Code dans `terraform/envs/dev` (région eu-west-3) · **aucune ressource AWS cr�
 
 `terraform plan` nécessite des identifiants AWS (lecture seule, gratuit) : reporté en phase T.
 
-## Phase O — Ansible 🔄
+## Phase O — Ansible 🔄 (code et CI finalisés, exécution réelle à valider)
 
-Automatisation de la préparation de l'environnement local et du déploiement de Trackr sur Minikube.
+Automatisation de la préparation de l'environnement local et du déploiement de Trackr sur Minikube (`ansible/`).
 
 | Composant | Description |
 |---|---|
-| Inventaire | Localhost |
-| Rôle workstation | Vérification des outils DevOps |
-| Rôle trackr_local | Préparation Minikube et déploiement Helm |
-| Secrets | Ansible Vault |
-| Collection Kubernetes | kubernetes.core 6.6.0 |
-| Helm Diff | 3.15.15 |
-| Ansible Core | 2.21.6 |
-| Ansible-lint | 26.11.1 |
+| Inventaire | `localhost` (connexion locale) ; modules exécutés avec le Python d'`ansible-playbook` (`ansible_playbook_python`) |
+| Rôle `workstation` | Vérification des outils (Docker, kubectl, Minikube, Helm) |
+| Rôle `trackr_local` | Minikube démarré s'il est arrêté, addons `ingress` et `metrics-server` activés seulement s'ils sont désactivés, contrôle du contexte `minikube`, namespace, Secrets, release Helm |
+| Secrets | Ansible Vault (`group_vars/all/vault.yml`, chiffré AES256) ; Secrets Kubernetes `trackr-db-credentials` et `trackr-backend-secrets` écrits en `data` + `b64encode`, `no_log: true` |
+| Helm | Release `trackr`, namespace `trackr-helm`, `values-local.yaml` + `image.tag=sha-f88c77e` ; `reset_values: true`, `reuse_values: false`, `wait`, `atomic`, timeout 10 min |
+| Versions (`ansible/requirements.txt`, `requirements.yml`) | ansible-core 2.21.6 · ansible-lint 26.11.1 · client Python kubernetes 37.0.3 · kubernetes.core 6.6.0 · Helm 3.22.1 · Helm Diff 3.15.15 · Python 3.12.3 |
+
+### Corrections de l'audit (2026-11-29)
+
+| Problème | Correction |
+|---|---|
+| kubernetes.core 6.6.0 exige `kubernetes>=24.2.0` ; les modules tournaient avec `/usr/bin/python3` (paquet apt 22.6.0) | Interpréteur = Python d'Ansible (venv/pipx) ; dépendances Python épinglées dans `ansible/requirements.txt` |
+| `stringData` : l'API ne stocke que `data`, le module signale donc une modification à chaque exécution | `data` + `b64encode` |
+| Le contexte *courant* devait être `minikube` alors que chaque tâche passe `context:` explicitement | Vérification de l'**existence** du contexte ; le contexte courant n'est ni exigé ni modifié |
+| CI : `pip install` dans le Python système, aucun timeout | venv dans `$RUNNER_TEMP`, installation depuis `requirements.txt`, `timeout-minutes: 10`, `ansible-lint --profile production` |
+| `.gitignore` | Ajout de `.vault-pass*` et `*.vault-pass` |
+
+### Résultats de validation (2026-11-29)
 
 | Vérification | Résultat |
 |---|---|
-| Syntax-check | ✅ Réussi |
-| Ansible-lint | ✅ 0 erreur, profil production |
-| Ansible Vault | Syntax-check avec mot de passe réussi ; déchiffrement final à reconfirmer après une erreur signalée |
-| Helm Diff | ✅ Aucune différence affichée |
-| Addons Minikube | ✅ Vérification conditionnelle implémentée |
-| Cohérence des Secrets Vault/Kubernetes | À confirmer |
-| Simulation finale (`--check --diff`) | À confirmer |
-| Déploiement réel | À confirmer |
-| Test fonctionnel | À confirmer ; dernier test HTTP échoué (port 8088 inaccessible) |
-| Idempotence | À confirmer |
-| GitHub Actions | Job ajouté, exécution à valider |
+| `ansible-playbook site.yml --syntax-check` | ✅ Réussi |
+| `ansible-lint --profile production` | ✅ 0 failure, 0 warning (avertissements de déchiffrement du Vault sans mot de passe : attendus) |
+| Vault | ✅ Chiffré dans tous les commits ; aucun fichier de mot de passe suivi par Git |
+| actionlint 1.7.7 (`ci.yml`) | ✅ Aucune remarque |
+| `helm diff upgrade --reset-values` (values-local + `sha-f88c77e`) | ✅ Aucune différence avec la révision 8 |
+| Job CI `ansible` intégré à `CI status` (6 jobs obligatoires) | ✅ PR #23 |
+| Cohérence Vault ↔ Secrets Kubernetes | ⏳ Non vérifiée : mot de passe Vault non fourni |
+| Simulation `--check --diff` | ⏳ Non exécutée (Vault) |
+| Déploiement réel | ⏳ Non exécuté (Vault) |
+| Pods, Services, Ingress, HPA, PVC et `/api/health` | ⏳ Non vérifiés |
+| Idempotence (2ᵉ exécution `changed=0`) | ⏳ Non vérifiée |
 
 Voir ADR-028.
 
-Les secrets réels précédemment exposés doivent être renouvelés si nécessaire, en coordonnant la rotation PostgreSQL avec la base existante. Aucun mot de passe Vault ni secret en clair ne doit être versionné.
+### Commandes utiles
+
+```bash
+cd ansible
+pipx install ansible-core==2.21.6 && pipx inject ansible-core kubernetes==37.0.3   # ou : pip install -r requirements.txt dans un venv
+ansible-galaxy collection install -r requirements.yml
+helm plugin install https://github.com/databus23/helm-diff --version v3.15.15
+
+# Mot de passe Vault hors du dépôt, saisi sans écho
+read -rs -p "Mot de passe Vault : " P && printf '%s' "$P" > ~/.trackr-vault-pass && chmod 600 ~/.trackr-vault-pass && unset P
+
+ansible-playbook site.yml --syntax-check
+ansible-lint --profile production
+ansible-playbook site.yml --vault-password-file ~/.trackr-vault-pass --check --diff
+ansible-playbook site.yml --vault-password-file ~/.trackr-vault-pass          # déploiement
+ansible-playbook site.yml --vault-password-file ~/.trackr-vault-pass          # idempotence : changed=0 attendu
+rm -f ~/.trackr-vault-pass
+```
+
+### Limites
+
+- Environnement neuf : Minikube démarré avec le driver `docker` et ses ressources par défaut ; l'image `sha-f88c77e` doit être accessible depuis GHCR.
+- En `--check`, Minikube et les addons ne sont ni démarrés ni activés : la simulation suppose un cluster déjà en marche.
+- Les valeurs du Vault doivent être **identiques** aux identifiants de la base PostgreSQL existante (PVC conservé) : une valeur différente casserait la connexion du backend. Toute rotation se fait d'abord dans PostgreSQL (`ALTER USER`), puis dans le Vault.
+- Si des secrets réels ont été exposés auparavant (journaux, historique du terminal), ils doivent être renouvelés selon cette procédure.
 
 ## Problèmes connus
 
@@ -335,8 +369,6 @@ Problème local résolu : le port 8080 était occupé par le listener Oracle (`T
 
 ## Prochaine action recommandée
 
-Finaliser les vérifications locales d’Ansible (cohérence des Secrets, simulation, déploiement, API et idempotence), vérifier la CI GitHub Actions et fusionner la Pull Request de `devops/ansible` vers `develop` après validation.
+Terminer la validation locale de la phase O avec le mot de passe Vault : cohérence Vault ↔ Secrets (sans afficher les valeurs), `--check --diff`, déploiement, vérification des ressources et de `/api/health`, puis seconde exécution (`changed=0`). La phase O ne sera marquée ✅ qu'après ces preuves.
 
-Confirmer également le résultat CI Terraform et le statut de la PR #20 si nécessaire.
-
-Puis commencer la phase P — Monitoring et observabilité (Prometheus et Grafana).
+Ensuite : phase P — Monitoring et observabilité (Prometheus et Grafana).
