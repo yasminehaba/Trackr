@@ -245,6 +245,29 @@ jobs:
           assert len(rules) == 8
           print("8 alert rules validated")
           '
+      - name: Add Grafana Helm repository
+        run: |
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo update
+
+      - name: Validate Loki Helm configuration
+        run: |
+          helm template loki grafana/loki \
+            --version 7.7.0 \
+            --namespace monitoring \
+            -f monitoring/loki/values-local.yaml \
+            > /tmp/loki-rendered.yaml
+
+      - name: Validate Alloy Helm configuration
+        run: |
+          helm template alloy grafana/alloy \
+            --version 1.16.0 \
+            --namespace monitoring \
+            -f monitoring/alloy/values-local.yaml \
+            > /tmp/alloy-rendered.yaml
+
+      - name: Validate logging deployment script
+        run: bash -n scripts/deploy-logging.sh
   # ── Terraform : infrastructure AWS validée hors ligne (aucun accès AWS) ────
   terraform:
     name: Terraform — fmt, validate, lint & scan
