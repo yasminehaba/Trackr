@@ -12,3 +12,5 @@ extraCorsOrigins:
 
 ingress:
   host: trackr-helm.localhost
+serviceMonitor:
+  enabled: true

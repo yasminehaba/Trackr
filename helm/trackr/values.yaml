@@ -92,3 +92,10 @@ networkPolicies:
   enabled: true
   # Namespace du contrôleur Ingress autorisé à joindre frontend et backend.
   ingressControllerNamespace: ingress-nginx
+
+# Monitoring applicatif avec Prometheus Operator
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  path: /actuator/prometheus

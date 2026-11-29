@@ -206,7 +206,19 @@ jobs:
           if helm template trackr helm/trackr -f helm/trackr/values-local.yaml >/dev/null 2>&1; then
             echo "::error::Le chart accepte un rendu sans image.tag"; exit 1
           fi
+      - name: Add Prometheus Helm repository
+        run: |
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm repo update
 
+      - name: Validate monitoring stack
+        run: |
+          helm template monitoring \
+            prometheus-community/kube-prometheus-stack \
+            --version 94.2.2 \
+            --namespace monitoring \
+            -f monitoring/values-local.yaml \
+            > /tmp/monitoring-rendered.yaml
   # ── Terraform : infrastructure AWS validée hors ligne (aucun accès AWS) ────
   terraform:
     name: Terraform — fmt, validate, lint & scan
