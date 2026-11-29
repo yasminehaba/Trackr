@@ -31,7 +31,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       show-details: never
@@ -42,6 +42,12 @@ management:
         # Le pod ne reçoit du trafic que si la base de données répond.
         readiness:
           include: readinessState,db
+  metrics:
+    tags:
+      application: trackr          # étiquette commune à toutes les métriques
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true # histogrammes : latence p95/p99 calculable dans Prometheus
 jwt:
   secret: ${JWT_SECRET}
   access-expiration: ${JWT_ACCESS_EXPIRATION:900000}
