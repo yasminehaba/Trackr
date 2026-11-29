@@ -108,7 +108,7 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-                <!-- Format Prometheus pour les métriques Micrometer (version gérée par Spring Boot) -->
+        <!-- Format Prometheus pour les métriques Micrometer (version gérée par Spring Boot) -->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
