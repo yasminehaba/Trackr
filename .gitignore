@@ -109,3 +109,5 @@ override.tf.json
 # Vault password files
 .vault_pass
 vault-password.txt
+.vault-pass*
+*.vault-pass

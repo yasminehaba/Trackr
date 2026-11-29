@@ -50,22 +50,27 @@
     - not ansible_check_mode
     - (trackr_local_addons_status.stdout | from_json)[item]['Status'] != 'enabled'
   changed_when: true
-- name: Verify current Kubernetes context
+
+- name: List available Kubernetes contexts
   ansible.builtin.command:
     argv:
       - kubectl
       - config
-      - current-context
-  register: trackr_local_current_context
+      - get-contexts
+      - --output=name
+  register: trackr_local_kube_contexts
   changed_when: false
   check_mode: false
 
+# Every Kubernetes task passes the context explicitly: the current kubectl
+# context is neither required nor modified.
 - name: Validate Kubernetes context
   ansible.builtin.assert:
     that:
-      - trackr_local_current_context.stdout | trim == trackr_local_kube_context
-    fail_msg: "Unexpected Kubernetes context. Deployment aborted."
-    success_msg: "Kubernetes context validated."
+      - trackr_local_kube_context in trackr_local_kube_contexts.stdout_lines
+    fail_msg: "Kubernetes context {{ trackr_local_kube_context }} not found. Deployment aborted."
+    success_msg: "Kubernetes context {{ trackr_local_kube_context }} found."
+
 - name: Create Trackr namespace
   kubernetes.core.k8s:
     context: "{{ trackr_local_kube_context }}"
@@ -74,6 +79,8 @@
     name: "{{ trackr_local_namespace }}"
     state: present
 
+# data + b64encode (not stringData): the API server only stores data, so the
+# module compares like with like and reports no change when values are equal.
 - name: Create PostgreSQL credentials Secret
   kubernetes.core.k8s:
     context: "{{ trackr_local_kube_context }}"
@@ -85,9 +92,9 @@
         name: "{{ trackr_local_database_secret }}"
         namespace: "{{ trackr_local_namespace }}"
       type: Opaque
-      stringData:
-        POSTGRES_USER: "{{ vault_trackr_postgres_user }}"
-        POSTGRES_PASSWORD: "{{ vault_trackr_postgres_password }}"
+      data:
+        POSTGRES_USER: "{{ vault_trackr_postgres_user | b64encode }}"
+        POSTGRES_PASSWORD: "{{ vault_trackr_postgres_password | b64encode }}"
   no_log: true
 
 - name: Create Backend credentials Secret
@@ -101,8 +108,8 @@
         name: "{{ trackr_local_backend_secret }}"
         namespace: "{{ trackr_local_namespace }}"
       type: Opaque
-      stringData:
-        JWT_SECRET: "{{ vault_trackr_jwt_secret }}"
+      data:
+        JWT_SECRET: "{{ vault_trackr_jwt_secret | b64encode }}"
   no_log: true
 
 - name: Deploy Trackr using Helm

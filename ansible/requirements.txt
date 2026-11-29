@@ -1,0 +1,5 @@
+# Python dependencies of the Ansible controller (install in a venv / pipx).
+ansible-core==2.21.6
+ansible-lint==26.11.1
+# Required by kubernetes.core 6.6.0 (kubernetes>=24.2.0)
+kubernetes==37.0.3

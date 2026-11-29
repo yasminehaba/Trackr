@@ -238,8 +238,12 @@ Une décision n'est jamais effacée : si elle change, elle est marquée « rempl
   - Configuration souhaitée définie par `values-local.yaml` et un tag d'image explicite.
   - Utilisation de `wait` et `atomic` pour sécuriser les opérations Helm.
   - Vérification préalable de l'état des addons et utilisation de Helm Diff pour améliorer la détection des modifications.
-  - Collection `kubernetes.core` épinglée à la version 6.6.0.
-  - Job `ansible` intégré à `CI status` : validation syntaxique et ansible-lint avec des variables fictives, sans accès au cluster local ni aux secrets réels.
+  - Collection `kubernetes.core` épinglée à la version 6.6.0 ; dépendances Python (ansible-core 2.21.6, ansible-lint 26.11.1, kubernetes 37.0.3) épinglées dans `ansible/requirements.txt`. Les modules s'exécutent avec le Python d'`ansible-playbook`, jamais avec le Python système.
+  - Secrets Kubernetes écrits en `data` + `b64encode` (et non `stringData`) pour une comparaison idempotente avec l'objet stocké. Ansible est l'unique propriétaire de ces Secrets ; le chart Helm ne fait que les référencer.
+  - Release Helm pilotée uniquement par `values-local.yaml` et le tag d'image (`reset_values: true`, `reuse_values: false`) : aucune valeur manuelle résiduelle.
+  - Contexte Kubernetes passé explicitement à chaque tâche ; le playbook vérifie l'existence du contexte `minikube` sans exiger ni modifier le contexte courant.
+  - Job `ansible` intégré à `CI status` : venv isolé, versions de `requirements.txt`, timeout 10 min, syntax-check et ansible-lint (profil production) avec des variables fictives écrites uniquement sur le runner, sans accès au cluster local ni aux secrets réels.
 - **Sécurité :** aucun mot de passe Vault ni secret en clair ne doit être versionné. Toute modification des identifiants PostgreSQL doit être coordonnée avec la base existante.
-- **Validation :** syntax-check réussi, ansible-lint sans violation (profil production), Helm Diff sans différence affichée. Déploiement réel et idempotence à confirmer.
+- **Validation (2026-11-29) :** syntax-check réussi, ansible-lint sans violation (profil production), actionlint sans remarque, Helm Diff sans différence avec la révision 8. Cohérence Vault ↔ Secrets, déploiement réel et idempotence à confirmer avec le mot de passe Vault.
+- **Limites :** simulation `--check` sur cluster déjà démarré uniquement ; sur un environnement neuf, Minikube utilise ses ressources par défaut.
 - **Conséquences :** réduction des opérations manuelles, amélioration de la reproductibilité et séparation des responsabilités entre Terraform, Ansible, Helm et Kubernetes.
