@@ -424,3 +424,26 @@ Problème local résolu : le port 8080 était occupé par le listener Oracle (`T
 Terminer la validation locale de la phase O avec le mot de passe Vault : cohérence Vault ↔ Secrets (sans afficher les valeurs), `--check --diff`, déploiement, vérification des ressources et de `/api/health`, puis seconde exécution (`changed=0`). La phase O ne sera marquée ✅ qu'après ces preuves.
 
 Aucune ressource AWS ne doit être créée avant validation locale et accord explicite sur les coûts (ADR-007).
+## Phase R — Centralized Logging
+
+| Composant | Statut |
+|---|---|
+| Loki SingleBinary | ✅ Déployé |
+| Loki Gateway | ✅ Running |
+| PVC 5 Gi | ✅ Bound |
+| Grafana Alloy | À confirmer |
+| Collecte des logs Trackr | À confirmer |
+| Datasource Loki | À confirmer |
+| Requêtes LogQL | À confirmer |
+| Script de déploiement | À valider |
+| CI GitHub Actions | À valider |
+
+**Architecture :** Pods Trackr → Grafana Alloy → Loki → Grafana.
+
+**Versions :** Loki 3.6.20 / Alloy 1.22.0.
+
+**Statut :** Validation finale en cours.
+
+Voir ADR-031.
+
+**Prochaine phase :** S — Audit global et validation finale avant AWS.

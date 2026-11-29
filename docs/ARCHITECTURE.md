@@ -87,3 +87,26 @@ Code → CI (tests, scans) → images Docker → GHCR → CD → Minikube (local
 ```
 
 Le détail sera ajouté au fil des phases.
+## Architecture d'observabilité
+
+```mermaid
+flowchart TD
+    B[Trackr Backend] --> P[Prometheus]
+    K[Kubernetes Metrics] --> P
+    P --> AM[Alertmanager]
+    P --> G[Grafana]
+    B --> A[Grafana Alloy]
+    F[Trackr Frontend] --> A
+    DB[PostgreSQL] --> A
+    A --> L[Loki]
+    L --> G
+    L --> PVC[Persistent Volume 5Gi]
+```
+
+- **Prometheus :** collecte des métriques.
+- **Alertmanager :** gestion des alertes.
+- **Grafana :** dashboards et exploration des logs.
+- **Alloy :** collecte des logs Kubernetes.
+- **Loki :** stockage et indexation des logs.
+
+Les composants d'observabilité sont hébergés dans le namespace `monitoring`. Les applications Trackr sont hébergées dans `trackr-helm`.

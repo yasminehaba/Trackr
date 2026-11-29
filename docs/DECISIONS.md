@@ -297,3 +297,34 @@ Amélioration de l'observabilité, détection proactive des incidents et reprodu
 ### Validation
 
 Les métriques nécessaires sont disponibles, dont les histogrammes HTTP. Le rendu des 24 panneaux, le chargement des huit règles, le test Prometheus → Alertmanager, la CI et le merge Q restent à confirmer. Les décisions ci-dessus décrivent la configuration cible, non une preuve de déploiement complet.
+## ADR-031 — Centralisation des logs avec Loki et Grafana Alloy
+
+- **Date :** 2026-11-29
+- **Statut :** Acceptée
+
+### Contexte
+
+Les logs de Trackr sont répartis entre les différents pods Kubernetes. Une solution centralisée facilite le diagnostic des incidents et complète le monitoring Prometheus.
+
+### Décisions
+
+- Grafana Loki 3.6.20, chart Helm 7.7.0.
+- Déploiement monolithique SingleBinary avec une seule réplique.
+- Stockage persistant PVC de 5 Gi et rétention de 48 heures.
+- Grafana Alloy 1.22.0, chart Helm 1.16.0.
+- Collecte des logs via l'API Kubernetes, ciblée sur le namespace `trackr-helm`.
+- Provisioning automatique de la datasource Loki dans Grafana.
+- Recherche et filtrage des logs avec LogQL.
+- Automatisation avec `scripts/deploy-logging.sh`.
+- Validation des configurations Helm et Bash dans GitHub Actions.
+
+### Limites
+
+- Architecture locale sans haute disponibilité.
+- Authentification Loki désactivée pour Minikube, sans exposition publique prévue.
+- Stockage filesystem local, à remplacer par un stockage objet adapté sur AWS.
+- Permissions RBAC Alloy à auditer selon le principe du moindre privilège.
+
+### Conséquences
+
+Centralisation des logs du backend, du frontend et de PostgreSQL. Amélioration du diagnostic des incidents et complémentarité avec les métriques et alertes Prometheus.
