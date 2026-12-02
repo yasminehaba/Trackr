@@ -1,0 +1,141 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trackr-alerts
+  namespace: monitoring
+  labels:
+    app: trackr
+    release: monitoring
+spec:
+  groups:
+    - name: trackr.availability
+      rules:
+        - alert: TrackrBackendDown
+          expr: |
+            (up{namespace="trackr",service="trackr-backend"} == 0)
+            or
+            absent(up{namespace="trackr",service="trackr-backend"})
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Trackr backend unavailable"
+
+        - alert: TrackrBackendReplicasLow
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="trackr",
+              deployment="trackr-backend"
+            } < 2
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Insufficient backend replicas"
+
+    - name: trackr.infrastructure
+      rules:
+        - alert: TrackrHighCPU
+          expr: |
+            sum by (pod) (
+              rate(container_cpu_usage_seconds_total{
+                namespace="trackr",
+                pod!="",
+                container="",
+                metrics_path="/metrics/cadvisor"
+              }[5m])
+            ) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High CPU usage on {{ $labels.pod }}"
+
+        - alert: TrackrHighMemory
+          expr: |
+            sum by (pod) (
+              container_memory_working_set_bytes{
+                namespace="trackr",
+                pod!="",
+                container="",
+                metrics_path="/metrics/cadvisor"
+              }
+            ) > 471859200
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High memory usage on {{ $labels.pod }}"
+
+        - alert: TrackrPodRestart
+          expr: |
+            sum by (pod) (
+              increase(kube_pod_container_status_restarts_total{
+                namespace="trackr"
+              }[10m])
+            ) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Container restarted in {{ $labels.pod }}"
+
+    - name: trackr.application
+      rules:
+        - alert: TrackrHighHTTPErrorRate
+          expr: |
+            (
+              sum(rate(http_server_requests_seconds_count{
+                namespace="trackr",
+                service="trackr-backend",
+                uri!~"/actuator.*|/api/health",
+                status=~"5.."
+              }[5m]))
+              /
+              sum(rate(http_server_requests_seconds_count{
+                namespace="trackr",
+                service="trackr-backend",
+                uri!~"/actuator.*|/api/health"
+              }[5m]))
+            ) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "HTTP error rate exceeds 5 percent"
+
+        - alert: TrackrHighLatency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(http_server_requests_seconds_bucket{
+                  namespace="trackr",
+                  service="trackr-backend",
+                  uri!~"/actuator.*|/api/health"
+                }[5m])
+              )
+            ) > 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HTTP P95 latency exceeds one second"
+
+        - alert: TrackrDatabasePoolSaturation
+          expr: |
+            (
+              hikaricp_connections_active{
+                namespace="trackr",
+                service="trackr-backend"
+              }
+              /
+              hikaricp_connections_max{
+                namespace="trackr",
+                service="trackr-backend"
+              }
+            ) > 0.9
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Database connection pool saturation"

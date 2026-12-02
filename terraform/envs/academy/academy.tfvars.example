@@ -1,0 +1,11 @@
+environment = "dev"
+region      = "us-east-1"
+azs         = ["us-east-1a", "us-east-1b"]
+
+kubernetes_version = "1.35"
+node_instance_types = ["t3.medium"]
+
+api_allowed_cidrs = ["203.0.113.10/32"]
+
+db_instance_class      = "db.t4g.micro"
+db_deletion_protection = false

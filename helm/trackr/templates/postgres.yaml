@@ -1,3 +1,4 @@
+{{- if .Values.postgres.enabled }}
 {{- /*
   PostgreSQL : Service headless + StatefulSet + volume persistant.
   Variables locales ($ctx, $name) pour éviter de répéter les appels de helpers.
@@ -94,3 +95,4 @@ spec:
         resources:
           requests:
             storage: {{ .Values.postgres.storage }}
+{{- end }}

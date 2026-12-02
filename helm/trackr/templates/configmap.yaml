@@ -9,7 +9,11 @@ metadata:
 data:
   POSTGRES_DB: {{ .Values.postgres.database | quote }}
   SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfile | quote }}
+  {{- if .Values.postgres.enabled }}
   SPRING_DATASOURCE_URL: {{ printf "jdbc:postgresql://%s:5432/%s" (include "trackr.componentName" (dict "root" . "component" "postgres")) .Values.postgres.database | quote }}
+  {{- else }}
+  SPRING_DATASOURCE_URL: {{ printf "jdbc:postgresql://%s:5432/%s?sslmode=require" (required "postgres.externalHost est obligatoire" .Values.postgres.externalHost) .Values.postgres.database | quote }}
+  {{- end }}
   CORS_ALLOWED_ORIGINS: {{ include "trackr.corsOrigins" . | quote }}
   JWT_ACCESS_EXPIRATION: {{ .Values.config.jwtAccessExpiration | quote }}
   JWT_REFRESH_EXPIRATION: {{ .Values.config.jwtRefreshExpiration | quote }}
