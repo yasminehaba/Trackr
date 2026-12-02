@@ -1,0 +1,37 @@
+image:
+  tag: sha-6924106
+  pullPolicy: IfNotPresent
+
+publicUrl: http://localhost:8088
+
+extraCorsOrigins:
+  - http://127.0.0.1:8088
+
+backend:
+  replicas: 2
+  autoscaling:
+    enabled: true
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
+
+frontend:
+  replicas: 2
+
+postgres:
+  enabled: false
+  database: trackr
+  externalHost: ""
+
+ingress:
+  enabled: false
+
+networkPolicies:
+  enabled: true
+
+serviceMonitor:
+  enabled: true

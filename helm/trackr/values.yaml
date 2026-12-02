@@ -45,6 +45,8 @@ frontend:
     limits:   { cpu: 200m, memory: 128Mi }
 
 postgres:
+  enabled: true
+  externalHost: ""
   image: postgres:16-alpine
   database: trackr
   storage: 2Gi
